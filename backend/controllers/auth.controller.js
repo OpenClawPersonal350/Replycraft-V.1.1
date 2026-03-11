@@ -317,6 +317,11 @@ module.exports = {
   login,
   getCurrentUser
 };
+
+/**
+ * Get current authenticated user
+ */
+const getCurrentUser = async (req, res) => {
   try {
     // req.user is already attached by auth middleware
     const user = req.user;
@@ -347,6 +352,13 @@ module.exports = {
       }
     });
   } catch (error) {
+    logger.error('Get Current User Error', { error: error.message, userId: req.userId });
+    return res.status(500).json({
+      success: false,
+      error: 'Failed to get user data'
+    });
+  }
+};
     logger.error('Get Current User Error', { error: error.message, userId: req.userId });
     return res.status(500).json({
       success: false,
