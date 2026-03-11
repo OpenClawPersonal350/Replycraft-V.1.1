@@ -352,3 +352,10 @@ const getCurrentUser = async (req, res) => {
     });
   }
 };
+
+module.exports = {
+  firebaseLogin,
+  register,
+  login,
+  getCurrentUser
+};
