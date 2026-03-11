@@ -314,5 +314,48 @@ const login = async (req, res) => {
 module.exports = {
   firebaseLogin,
   register,
-  login
+  login,
+  getCurrentUser
+};
+
+/**
+ * Get current authenticated user
+ */
+const getCurrentUser = async (req, res) => {
+  try {
+    // req.user is already attached by auth middleware
+    const user = req.user;
+    
+    if (!user) {
+      return res.status(401).json({
+        success: false,
+        error: 'Authentication required'
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      user: {
+        id: user._id,
+        name: user.name,
+        email: user.email,
+        plan: user.plan,
+        dailyUsage: user.dailyUsage,
+        avatarUrl: user.avatarUrl,
+        phoneNumber: user.phoneNumber,
+        businessName: user.businessName,
+        timezone: user.timezone,
+        stripeCustomerId: user.stripeCustomerId,
+        subscriptionStatus: user.subscriptionStatus,
+        createdAt: user.createdAt,
+        updatedAt: user.updatedAt
+      }
+    });
+  } catch (error) {
+    logger.error('Get Current User Error', { error: error.message, userId: req.userId });
+    return res.status(500).json({
+      success: false,
+      error: 'Failed to get user data'
+    });
+  }
 };

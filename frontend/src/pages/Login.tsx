@@ -1,19 +1,20 @@
-import { useState, useMemo, useEffect } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useState, useMemo } from "react";
+import { Link, useNavigate, useLocation } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { Mail, Lock, ArrowRight, Eye, EyeOff, AlertCircle, Check, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Logo } from "@/components/Logo";
 import { AuthBackground } from "@/components/AuthBackground";
-import { loginWithGoogle, apiClient, setAuthToken, setFirebaseToken } from "@/api/client";
+import { loginWithGoogle, apiClient, setAuthToken, setFirebaseToken, ApiError } from "@/api/client";
 import { auth } from "@/lib/firebase";
 import { 
   createUserWithEmailAndPassword, 
   signInWithEmailAndPassword,
   updateProfile,
-  onAuthStateChanged
+  signOut
 } from "firebase/auth";
+import { useAuth } from "@/contexts/AuthContext";
 
 const Login = () => {
   const [email, setEmail] = useState("");
@@ -24,6 +25,11 @@ const Login = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const navigate = useNavigate();
+  const location = useLocation();
+  const { login } = useAuth();
+
+  // Get redirect URL from location state
+  const from = (location.state as { from?: { pathname: string } })?.from?.pathname || "/dashboard";
 
   const emailValidation = useMemo(() => {
     if (!email || !emailTouched) return { valid: false, message: "" };
@@ -51,6 +57,10 @@ const Login = () => {
     setIsSubmitting(true);
     try {
       // Sign in with Firebase
+      if (!auth) {
+        throw new Error('Firebase is not initialized. Please check configuration.');
+      }
+      
       const userCredential = await signInWithEmailAndPassword(auth, email.trim(), password);
       const idToken = await userCredential.user.getIdToken();
       
@@ -60,14 +70,24 @@ const Login = () => {
         body: { idToken, email: email.trim() }
       });
       
-      setFirebaseToken(idToken);
-      setAuthToken(response.token);
-      navigate("/dashboard");
+      // Update auth context
+      await login(response.token, idToken);
+      
+      navigate(from, { replace: true });
     } catch (error: unknown) {
       console.error('Login error:', error);
-      if (error instanceof Error) {
-        if (error.message.includes('Firebase') || error.message.includes('auth')) {
+      
+      if (error instanceof ApiError) {
+        setLoginError(error.message);
+      } else if (error instanceof Error) {
+        if (error.message.includes('auth/invalid-credential') || 
+            error.message.includes('auth/wrong-password') ||
+            error.message.includes('auth/user-not-found')) {
           setLoginError('Invalid email or password');
+        } else if (error.message.includes('auth/too-many-requests')) {
+          setLoginError('Too many failed attempts. Please try again later.');
+        } else if (error.message.includes('Firebase') || error.message.includes('auth')) {
+          setLoginError('Login failed. Please check your credentials.');
         } else {
           setLoginError(error.message);
         }
@@ -85,10 +105,21 @@ const Login = () => {
     setIsGoogleLoading(true);
     try {
       await loginWithGoogle();
-      navigate("/dashboard");
+      navigate(from, { replace: true });
     } catch (error: unknown) {
       console.error('Google login error:', error);
-      setLoginError('Google sign-in failed. Please try again.');
+      
+      if (error instanceof Error) {
+        if (error.message.includes('popup-closed')) {
+          setLoginError('Sign-in was cancelled. Please try again.');
+        } else if (error.message.includes('network')) {
+          setLoginError('Network error. Please check your connection.');
+        } else {
+          setLoginError(error.message || 'Google sign-in failed. Please try again.');
+        }
+      } else {
+        setLoginError('Google sign-in failed. Please try again.');
+      }
     } finally {
       setIsGoogleLoading(false);
     }
@@ -231,7 +262,7 @@ const Login = () => {
 
         <p className="text-sm text-muted-foreground text-center mt-6">
           Don't have an account?{" "}
-          <Link to="/signup" className="text-primary hover:underline">Sign up</Link>
+          <Link to="/signup" state={{ from }} className="text-primary hover:underline">Sign up</Link>
         </p>
       </motion.div>
     </div>

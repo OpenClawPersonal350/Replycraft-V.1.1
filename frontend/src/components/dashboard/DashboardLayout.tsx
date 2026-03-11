@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   LayoutDashboard, MessageSquare, BarChart3, Plug, Settings, CreditCard, LogOut,
@@ -11,6 +11,7 @@ import { Logo } from "@/components/Logo";
 import { ThemeSwitcher } from "@/components/ThemeSwitcher";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useUser } from "@/contexts/UserContext";
+import { useAuth } from "@/contexts/AuthContext";
 import { NotificationBell } from "./NotificationBell";
 
 const navItems = [
@@ -26,7 +27,14 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
+  const navigate = useNavigate();
   const { user } = useUser();
+  const { logout } = useAuth();
+
+  const handleLogout = async () => {
+    await logout();
+    navigate('/login');
+  };
 
   const sidebarWidth = collapsed ? "w-[72px]" : "w-[260px]";
   const mainMargin = collapsed ? "lg:ml-[72px]" : "lg:ml-[260px]";
@@ -107,22 +115,22 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
 
         <div className="px-2 pb-4 border-t border-border/50 pt-3">
           {showText ? (
-            <Link
-              to="/"
-              className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-muted-foreground hover:text-destructive hover:bg-destructive/5 transition-all"
+            <button
+              onClick={handleLogout}
+              className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-muted-foreground hover:text-destructive hover:bg-destructive/5 transition-all w-full"
             >
               <LogOut className="w-[18px] h-[18px]" />
               Logout
-            </Link>
+            </button>
           ) : (
             <Tooltip>
               <TooltipTrigger asChild>
-                <Link
-                  to="/"
-                  className="flex items-center justify-center py-2.5 rounded-xl text-muted-foreground hover:text-destructive hover:bg-destructive/5 transition-all"
+                <button
+                  onClick={handleLogout}
+                  className="flex items-center justify-center py-2.5 rounded-xl text-muted-foreground hover:text-destructive hover:bg-destructive/5 transition-all w-full"
                 >
                   <LogOut className="w-[18px] h-[18px]" />
-                </Link>
+                </button>
               </TooltipTrigger>
               <TooltipContent side="right" className="text-xs">Logout</TooltipContent>
             </Tooltip>

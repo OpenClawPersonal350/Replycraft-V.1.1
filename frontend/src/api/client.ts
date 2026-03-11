@@ -2,8 +2,7 @@
 // API Client - Central HTTP layer with Firebase Auth
 // ==========================================
 
-import { auth, googleProvider } from './firebase';
-import { signInWithPopup, signOut } from 'firebase/auth';
+import { auth, googleProvider, firebaseSignInWithPopup, firebaseSignOut as firebaseSignOutExport } from './firebase';
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api";
 
@@ -29,8 +28,9 @@ export class ApiError extends Error {
   }
 }
 
-// Store Firebase ID token
+// Store Firebase ID token and JWT
 let firebaseIdToken: string | null = localStorage.getItem('firebase_token');
+let authToken: string | null = localStorage.getItem("auth_token");
 
 export function setFirebaseToken(token: string) {
   firebaseIdToken = token;
@@ -47,24 +47,29 @@ export function clearFirebaseToken() {
 }
 
 export function getAuthToken(): string | null {
-  return localStorage.getItem("auth_token");
+  return authToken;
 }
 
 export function setAuthToken(token: string) {
+  authToken = token;
   localStorage.setItem("auth_token", token);
 }
 
 export function clearAuthToken() {
+  authToken = null;
   localStorage.removeItem("auth_token");
+}
+
+export function clearAllTokens() {
+  clearAuthToken();
+  clearFirebaseToken();
 }
 
 export async function apiClient<T>(endpoint: string, options: RequestOptions = {}): Promise<T> {
   const { method = "GET", body, headers = {}, raw = false } = options;
 
   // Prefer Firebase token, fallback to regular JWT
-  const firebaseToken = getFirebaseToken();
-  const jwtToken = getAuthToken();
-  const token = firebaseToken || jwtToken;
+  const token = firebaseIdToken || authToken;
 
   const defaultHeaders: Record<string, string> = {
     ...(raw ? {} : { "Content-Type": "application/json" }),
@@ -80,29 +85,31 @@ export async function apiClient<T>(endpoint: string, options: RequestOptions = {
       body: body ? (raw ? (body as BodyInit) : JSON.stringify(body)) : undefined,
     });
   } catch (networkError) {
-    throw new ApiError("Network error — unable to reach backend", 0);
+    // Network error - server not reachable
+    throw new ApiError("Network error — unable to reach backend. Please check your connection.", 0);
   }
 
   if (!response.ok) {
-    let errorData: { message?: string } = {};
+    let errorData: { message?: string; error?: string } = {};
     try {
       errorData = await response.json();
     } catch {
       // non-JSON error body
     }
 
+    // Get the best error message
+    const errorMessage = errorData.message || errorData.error || `API error: ${response.status}`;
+
     // Auto-logout on 401
     if (response.status === 401) {
-      clearAuthToken();
-      clearFirebaseToken();
-      // Don't redirect here — let the auth hook handle it
+      clearAllTokens();
+      // Only redirect if not already on login page
+      if (!window.location.pathname.includes('/login')) {
+        window.location.href = '/login';
+      }
     }
 
-    throw new ApiError(
-      errorData.message || `API error: ${response.status}`,
-      response.status,
-      errorData
-    );
+    throw new ApiError(errorMessage, response.status, errorData);
   }
 
   // Handle 204 No Content
@@ -119,33 +126,55 @@ export async function apiClient<T>(endpoint: string, options: RequestOptions = {
 
 export async function loginWithGoogle(): Promise<string> {
   if (!auth || !googleProvider) {
-    throw new Error('Firebase not initialized');
+    throw new Error('Firebase is not initialized. Please check your configuration.');
   }
   
-  const result = await signInWithPopup(auth, googleProvider);
-  const idToken = await result.user.getIdToken();
-  
-  // Send token to backend to create/get user
-  const response = await apiClient<{ user: unknown; token: string }>('/auth/firebase-login', {
-    method: 'POST',
-    body: { idToken }
-  });
-  
-  // Store both Firebase token and backend JWT
-  setFirebaseToken(idToken);
-  setAuthToken(response.token);
-  
-  return response.token;
+  try {
+    const result = await firebaseSignInWithPopup(auth, googleProvider);
+    const idToken = await result.user.getIdToken();
+    
+    // Send token to backend to create/get user
+    const response = await apiClient<{ user: unknown; token: string }>('/auth/firebase-login', {
+      method: 'POST',
+      body: { idToken }
+    });
+    
+    // Store both Firebase token and backend JWT
+    setFirebaseToken(idToken);
+    setAuthToken(response.token);
+    
+    return response.token;
+  } catch (error: unknown) {
+    // Clean up on failure
+    clearFirebaseToken();
+    clearAuthToken();
+    
+    if (error instanceof ApiError) {
+      throw new Error(error.message);
+    }
+    
+    if (error instanceof Error) {
+      // Check for common Firebase errors
+      if (error.message.includes('popup-closed-by-user')) {
+        throw new Error('Sign-in was cancelled. Please try again.');
+      }
+      if (error.message.includes('network-request-failed')) {
+        throw new Error('Network error. Please check your connection.');
+      }
+      throw error;
+    }
+    
+    throw new Error('Google sign-in failed. Please try again.');
+  }
 }
 
 export async function logoutFirebase() {
-  if (auth) {
-    try {
-      await signOut(auth);
-    } catch (e) {
-      console.log('Firebase logout error (can be ignored):', e);
+  try {
+    if (auth) {
+      await firebaseSignOutExport(auth);
     }
+  } catch (e) {
+    console.log('Firebase logout error (can be ignored):', e);
   }
-  clearFirebaseToken();
-  clearAuthToken();
+  clearAllTokens();
 }

@@ -2,10 +2,10 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { ThemeProvider } from "@/hooks/use-theme";
 import { UserProvider } from "@/contexts/UserContext";
-import { AuthProvider, ProtectedRoute } from "@/hooks/useAuth";
+import { AuthProvider, ProtectedRoute, PublicRoute } from "@/contexts/AuthContext";
 import Index from "./pages/Index";
 import Login from "./pages/Login";
 import Payment from "./pages/Payment";
@@ -60,10 +60,10 @@ const App = () => (
               <Sonner />
               <ScrollToHash />
               <Routes>
-                {/* Public routes */}
-                <Route path="/" element={<Index />} />
-                <Route path="/login" element={<Login />} />
-                <Route path="/signup" element={<Signup />} />
+                {/* Public routes - redirect authenticated users */}
+                <Route path="/" element={<PublicRoute><Index /></PublicRoute>} />
+                <Route path="/login" element={<PublicRoute><Login /></PublicRoute>} />
+                <Route path="/signup" element={<PublicRoute><Signup /></PublicRoute>} />
                 <Route path="/verify-otp" element={<VerifyOtp />} />
                 <Route path="/onboarding/profile" element={<ProfileSetup />} />
                 <Route path="/onboarding/plan" element={<PlanSelection />} />
