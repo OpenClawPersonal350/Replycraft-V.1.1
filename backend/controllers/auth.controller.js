@@ -317,11 +317,6 @@ module.exports = {
   login,
   getCurrentUser
 };
-
-/**
- * Get current authenticated user
- */
-const getCurrentUser = async (req, res) => {
   try {
     // req.user is already attached by auth middleware
     const user = req.user;
