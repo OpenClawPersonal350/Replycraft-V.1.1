@@ -311,13 +311,6 @@ const login = async (req, res) => {
   }
 };
 
-module.exports = {
-  firebaseLogin,
-  register,
-  login,
-  getCurrentUser
-};
-
 /**
  * Get current authenticated user
  */
@@ -352,13 +345,6 @@ const getCurrentUser = async (req, res) => {
       }
     });
   } catch (error) {
-    logger.error('Get Current User Error', { error: error.message, userId: req.userId });
-    return res.status(500).json({
-      success: false,
-      error: 'Failed to get user data'
-    });
-  }
-};
     logger.error('Get Current User Error', { error: error.message, userId: req.userId });
     return res.status(500).json({
       success: false,
